@@ -1,0 +1,48 @@
+# Тег v* – собрать программу, прогнать тесты и выложить архивы на страницу Releases.
+name: release
+on:
+  push:
+    tags: ['v*']
+permissions:
+  contents: write
+jobs:
+  release:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          dotnet-version: 10.0.x
+      - name: Тесты
+        run: .\build.ps1 test
+      - name: Сборка
+        run: .\build.ps1 publish
+      - name: Архивы
+        run: |
+          $ErrorActionPreference = 'Stop'
+          New-Item -ItemType Directory out/Widget, out/knowledge-base | Out-Null
+          Copy-Item app/* out/Widget -Recurse -Exclude *.pdb
+          Copy-Item README.md, LICENSE, THIRD-PARTY.md, docs, knowledge-base out/Widget -Recurse
+          Copy-Item knowledge-base/* out/knowledge-base -Recurse
+          Compress-Archive out/Widget Widget-win-x64.zip
+          Compress-Archive out/knowledge-base knowledge-base-template.zip
+          $sums = Get-ChildItem *.zip | ForEach-Object { "$((Get-FileHash $_).Hash)  $($_.Name)" }
+          @(
+            '- `Widget-win-x64.zip` – программа для Windows 10 и 11, 64 бита. Распаковать и запустить `Widget.App.exe`.'
+            '- `knowledge-base-template.zip` – промпт и шаблон общей базы знаний для нескольких нейросетей.'
+            ''
+            "Установка и голосовой ввод: [инструкция]($env:GITHUB_SERVER_URL/$env:GITHUB_REPOSITORY/blob/$env:GITHUB_REF_NAME/docs/INSTALL.md)."
+            ''
+            'Контрольные суммы SHA-256:'
+            '```'
+            $sums
+            '```'
+          ) | Set-Content notes.md
+      - name: Выпуск
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create $env:GITHUB_REF_NAME Widget-win-x64.zip knowledge-base-template.zip --title "Desktop Widget $env:GITHUB_REF_NAME" --notes-file notes.md

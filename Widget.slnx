@@ -1,0 +1,5 @@
+<Solution>
+  <Project Path="src/Widget.Core/Widget.Core.csproj" />
+  <Project Path="src/Widget.App/Widget.App.csproj" />
+  <Project Path="tests/Widget.Core.Tests/Widget.Core.Tests.csproj" />
+</Solution>

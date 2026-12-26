@@ -1,0 +1,7 @@
+.obsidian/workspace*.json
+.trash/
+.env
+*.key
+*.pem
+__pycache__/
+*.zip

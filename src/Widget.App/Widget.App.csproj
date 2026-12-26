@@ -1,0 +1,33 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-windows</TargetFramework>
+    <OutputType>WinExe</OutputType>
+    <UseWPF>true</UseWPF>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <ServerGarbageCollection>false</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>true</TieredPGO>
+    <PublishReadyToRun>true</PublishReadyToRun>
+    <TieredPGO>false</TieredPGO>
+    <SatelliteResourceLanguages>ru</SatelliteResourceLanguages>
+  </PropertyGroup>
+  <ItemGroup>
+    <PackageReference Include="Vortice.Direct2D1" />
+    <PackageReference Include="Vortice.Direct3D11" />
+    <PackageReference Include="Vortice.DirectComposition" />
+    <PackageReference Include="Whisper.net" />
+    <PackageReference Include="Whisper.net.Runtime" />
+    <PackageReference Include="Whisper.net.Runtime.Vulkan" />
+    <EmbeddedResource Include="Graphics\star-vs.cso" LogicalName="star-vs.cso" />
+    <EmbeddedResource Include="Graphics\star-ps.cso" LogicalName="star-ps.cso" />
+    <EmbeddedResource Include="Looks\Tree\*.cso" LogicalName="%(Filename)%(Extension)" />
+    <EmbeddedResource Include="Looks\Sphere\sphere.bin" LogicalName="sphere.bin" />
+    <ProjectReference Include="..\Widget.Core\Widget.Core.csproj" />
+  </ItemGroup>
+  <!-- Библиотеки распознавания для чужих систем не нужны. -->
+  <Target Name="OnlyWindows" AfterTargets="Publish">
+    <ItemGroup><Extra Include="$(PublishDir)runtimes\**\*" Exclude="$(PublishDir)runtimes\**\win-x64\**" /></ItemGroup>
+    <Delete Files="@(Extra)" />
+  </Target>
+</Project>
