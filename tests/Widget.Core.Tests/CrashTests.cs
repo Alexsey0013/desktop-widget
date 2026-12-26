@@ -40,12 +40,13 @@ public sealed class CrashTests : IDisposable
     }
 
     [Fact]
-    public async Task Файл_занятый_на_миг_дочитывается()
+    public void Файл_занятый_на_миг_дочитывается()
     {
         var f = At("topics.json"); JsonStore.Save(f, new Dictionary<string, string> { ["a"] = "Тема" });
-        var hold = new FileStream(f, FileMode.Open, FileAccess.ReadWrite, FileShare.None); JsonStore.Pause = TimeSpan.FromMilliseconds(50);
-        var read = Task.Run(() => JsonStore.Load<Dictionary<string, string>>(f), TestContext.Current.CancellationToken); await Task.Delay(120, TestContext.Current.CancellationToken); hold.Dispose();
-        Assert.Single(await read);
+        var hold = new FileStream(f, FileMode.Open, FileAccess.ReadWrite, FileShare.None); JsonStore.Pause = TimeSpan.FromMilliseconds(250);
+        // Свой поток, а не общая очередь: на занятом сервере она отпускала бы файл слишком поздно.
+        var free = new Thread(() => { Thread.Sleep(120); hold.Dispose(); }); free.Start();
+        Assert.Single(JsonStore.Load<Dictionary<string, string>>(f)); free.Join();
     }
 
     [Theory]

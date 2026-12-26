@@ -1,7 +1,8 @@
-# Тег v* – собрать программу, прогнать тесты и выложить архивы на страницу Releases.
+# Каждая загрузка кода – тесты и сборка. Тег v* – ещё и архивы на странице Releases.
 name: release
 on:
   push:
+    branches: [main]
     tags: ['v*']
 permissions:
   contents: write
@@ -18,10 +19,16 @@ jobs:
         with:
           dotnet-version: 10.0.x
       - name: Тесты
-        run: .\build.ps1 test
+        run: |
+          .\build.ps1 test | Tee-Object -Variable said
+          $code = $LASTEXITCODE
+          # Упавшие тесты видны прямо на странице сборки, без чтения журнала.
+          if ($code) { $said | Select-String '\[FAIL\]' -Context 0, 6 | Select-Object -First 5 | ForEach-Object { "::error::$((@($_.Line) + $_.Context.PostContext).Trim() -join ' | ')" } }
+          exit $code
       - name: Сборка
         run: .\build.ps1 publish
       - name: Архивы
+        if: github.ref_type == 'tag'
         run: |
           $ErrorActionPreference = 'Stop'
           New-Item -ItemType Directory out/Widget, out/knowledge-base | Out-Null
@@ -43,6 +50,7 @@ jobs:
             '```'
           ) | Set-Content notes.md
       - name: Выпуск
+        if: github.ref_type == 'tag'
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh release create $env:GITHUB_REF_NAME Widget-win-x64.zip knowledge-base-template.zip --title "Desktop Widget $env:GITHUB_REF_NAME" --notes-file notes.md
