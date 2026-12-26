@@ -72,8 +72,7 @@ sealed class CaptureWindow : Window
         if (Busy || _hearing.Now == Dictation.Phase.Thinking) return;
         if (_hearing.Now == Dictation.Phase.Listening) { Dictate(); return; }
         if (Naming && NewTopic == "") { Say("Сначала впиши название темы."); _name.Focus(); }
-        // Пустых тем виджет не хранит: тема появляется вместе с первой записью.
-        else if (!OnlyName && Thought == "") { if (Naming) Say("Теперь первая запись в эту тему."); _text.Focus(); }
+        else if (!Naming && Thought == "") _text.Focus();
         else Send?.Invoke();
     }
 
@@ -146,7 +145,7 @@ sealed class CaptureWindow : Window
     {
         Naming = naming; OnlyName = onlyName; _picked = false; _name.Text = ""; _icons.Value = naming ? Suggest?.Invoke("") ?? "" : "";
         _named.Visibility = naming ? Visibility.Visible : Visibility.Collapsed; _row.Visibility = onlyName ? Visibility.Collapsed : Visibility.Visible;
-        _usual = onlyName ? "Enter – создать тему и перенести запись. Esc – оставить как было." : naming ? "Enter – создать тему с этой записью. Esc – закрыть." : "Enter – сохранить. Нажми раздел – ляжет в его общий список, нажми тему – в неё. Shift+Enter – новая строка." + (copies ? " Пробный режим: пишу в копии, не в базу." : "");
+        _usual = onlyName ? "Enter – создать тему и перенести запись. Esc – оставить как было." : naming ? "Enter – создать тему. Первую запись можно добавить сразу или потом. Esc – закрыть." : "Enter – сохранить. Нажми раздел – ляжет в его общий список, нажми тему – в неё. Shift+Enter – новая строка." + (copies ? " Пробный режим: пишу в копии, не в базу." : "");
         Reflect(); Show(); Activate(); if (naming) _name.Focus(); else _text.Focus(); _text.CaretIndex = _text.Text.Length;
     }
 

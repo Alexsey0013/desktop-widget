@@ -60,6 +60,7 @@ public sealed class CrashTests : IDisposable
 
     [Theory]
     [InlineData("topic-places.json", """{"plans":[null]}""")]
+    [InlineData("topic-empty.json", """{"plans":[null,""],"want":null}""")]
     [InlineData("seen.json", """{"plans:1":null}""")]
     [InlineData("topic-rules.json", """{"x":[null],"y":null}""")]
     public void Пустые_значения_в_темах_не_роняют_виджет(string name, string text)

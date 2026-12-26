@@ -64,6 +64,35 @@ public sealed class TopicsTests : IDisposable
         Assert.True(g.Zip(g.Skip(1)).All(p => p.First >= p.Second)); Assert.InRange(g[30], .35, .85);
     }
 
+    static Topic[] Seen(TopicStore s, SectionData d) => [.. Board.Build([d], s, Day2).Sections.First(x => x.Id == d.Id).Topics];
+
+    [Fact]
+    public void Пустая_тема_видна_и_переживает_перезапуск_а_убранная_пропадает()
+    {
+        var none = Plans(); var s = Store(); s.AddEmpty("plans", "Ремонт"); s.AddEmpty("plans", "Ремонт");
+        s = Store(); var t = Assert.Single(Seen(s, none)); Assert.Equal("Ремонт", t.Name); Assert.Empty(t.Items); Assert.NotEqual("", t.Icon);
+        Assert.Empty(Seen(s, new("notes", [], null)));
+        s.DropEmpty("plans", "Ремонт"); Assert.Empty(Seen(Store(), none));
+    }
+
+    [Fact]
+    public void Пустая_тема_с_первой_записью_становится_обычной_и_место_не_меняет()
+    {
+        var p = Plans("Один", "Два"); var s = Store(); s.SetTopic(p.Entries[0], "Дом"); Seen(s, p); s.AddEmpty("plans", "Ремонт");
+        var was = Seen(s, p); Assert.Equal(["Ремонт", "Дом", Entry.NoTopic], was.Select(t => t.Name));
+        s.SetTopic(p.Entries[1], "Ремонт"); var now = Seen(s, p);
+        Assert.Equal(was[..2].Select(t => (t.Name, t.Color, t.Icon)), now.Select(t => (t.Name, t.Color, t.Icon))); Assert.Single(now[0].Items);
+        // Записи ушли – тема уходит, как и любая другая.
+        s.SetTopic(p.Entries[1], "Дом"); Assert.Equal(["Дом"], Seen(Store(), p).Select(t => t.Name));
+    }
+
+    [Fact]
+    public void Пустая_тема_есть_и_в_разделе_без_файла()
+    {
+        var s = Store(); s.AddEmpty("want", "Игры"); s.AddEmpty("want", Entry.NoTopic);
+        Assert.Equal(["Игры"], Board.Build([], s, Day1).Sections.First(x => x.Id == "want").Topics.Select(t => t.Name));
+    }
+
     [Fact]
     public void Перенос_самой_свежей_записи_не_меняет_темы_местами_и_цвета()
     {

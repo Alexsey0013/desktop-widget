@@ -16,6 +16,8 @@ public sealed class TopicStore
     /// Значки по названию темы: подобранные и выбранные вручную.
     readonly Dictionary<string, string> _icons;
     public sealed record Place(string Name, int Color);
+    /// Темы, созданные без записей: раздел → названия. С первой записью тема становится обычной и отсюда уходит.
+    readonly Dictionary<string, List<string>> _empty;
 
     TopicStore(string dir)
     {
@@ -26,6 +28,7 @@ public sealed class TopicStore
         _rules = JsonStore.Load<Dictionary<string, string[]>>(Path.Combine(dir, "topic-rules.json")).ToDictionary(p => p.Key, p => (p.Value ?? []).Where(x => x != null).ToArray());
         _places = JsonStore.Load<Dictionary<string, List<Place>>>(Path.Combine(dir, "topic-places.json")).ToDictionary(p => p.Key, p => (p.Value ?? []).Where(x => x is { Name: not null }).ToList());
         _icons = JsonStore.Load<Dictionary<string, string>>(Path.Combine(dir, "topic-icons.json"));
+        _empty = JsonStore.Load<Dictionary<string, List<string>>>(Path.Combine(dir, "topic-empty.json")).ToDictionary(p => p.Key, p => (p.Value ?? []).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct().ToList());
     }
 
     public static TopicStore Load(string dir) => new(dir);
@@ -42,6 +45,35 @@ public sealed class TopicStore
     public DateOnly? FirstSeen(Entry e) { lock (_gate) return _seen.GetValueOrDefault(e.Id)?.First; }
 
     public void SetTopic(Entry e, string topic) { lock (_gate) { _topics[e.Id] = topic; Save(); } }
+
+    /// Заводит тему без записей.
+    public void AddEmpty(string section, string topic)
+    {
+        lock (_gate)
+        {
+            if (topic == Entry.NoTopic || _empty.GetValueOrDefault(section)?.Contains(topic) == true) return;
+            _empty[section] = [.. _empty.GetValueOrDefault(section) ?? [], topic]; KeepEmpty();
+        }
+    }
+
+    public void DropEmpty(string section, string topic) { lock (_gate) if (_empty.GetValueOrDefault(section)?.Remove(topic) == true) KeepEmpty(); }
+
+    /// Пустые темы раздела. filled – темы, где записи уже есть: они больше не пустые.
+    public IReadOnlyList<string> Empty(string section, IReadOnlyCollection<string> filled)
+    {
+        lock (_gate)
+        {
+            if (_empty.GetValueOrDefault(section) is not { } list) return [];
+            if (list.RemoveAll(filled.Contains) > 0) KeepEmpty();
+            return [.. list];
+        }
+    }
+
+    void KeepEmpty()
+    {
+        try { JsonStore.Save(Path.Combine(_dir, "topic-empty.json"), _empty); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { ErrorLog.Write(_dir, "topic-empty.json", e.Message); }
+    }
 
     /// Места и цвета тем раздела. Перенос записи порядок не меняет: иначе темы прыгали бы прямо под мышью.
     /// Новая тема встаёт наверх и берёт свободный цвет. Опустевшая помнит место, пока не появится новая.

@@ -267,7 +267,12 @@ sealed class WidgetApp
                 if (CanWrite && _input.Nav.Section == h.Section && Empty(h.Section)) Capture();
                 else if (same && _capture.IsVisible) Down();
                 break;
-            case HitKind.Topic: Go(n.ToTopic(h.Section!, h.Topic!)); break;
+            case HitKind.Topic:
+                Go(n.ToTopic(h.Section!, h.Topic!));
+                // Пустая тема – как пустой раздел: сразу предлагаем первую запись.
+                if (h.Section != "skills" && _input.Board.Sections.First(s => s.Id == h.Section).Topics.Any(t => t.Name == h.Topic && t.Items.Count == 0))
+                    if (_input.Nav.Topic == h.Topic) { if (CanWrite && n.Topic != h.Topic) Capture(); } else if (_capture.IsVisible) Down();
+                break;
             case HitKind.Entry: Go(n.Entry == h.Entry ? n.Back(_input.Board) : n.ToEntry(h.Entry!)); break;
             // Окно нажатий чуть шире подписей: щелчок по самому краю ничего не закрывает.
             case HitKind.Body when n != Navigation.Closed: Back(); break;
@@ -375,8 +380,19 @@ sealed class WidgetApp
             .FirstOrDefault(t => t.Name.Equals(name, StringComparison.OrdinalIgnoreCase))?.Name ?? name;
         // У готовой темы значок меняем, только если его выбрали рукой.
         var icon = _capture.Sign; if (_capture.Chosen || _store.IconOf(name) is null) _jobs.Add(() => _store.SetIcon(name, icon));
-        if (n.Carried is { } e) { Down(); Shift(e, n.Section, name); } else Send(n.Section, name);
+        if (n.Carried is { } e) { Down(); Shift(e, n.Section, name); } else if (_capture.Thought != "") Send(n.Section, name); else NewEmpty(n.Section, name);
     }
+
+    void NewEmpty(string section, string name)
+    {
+        if (_input.Board.Sections.First(s => s.Id == section).Topics.Any(t => t.Name == name)) { _capture.Say($"Тема «{name}» здесь уже есть."); return; }
+        Down(); Rework(() => _store.AddEmpty(section, name), () => Tell($"Создана тема «{name}»", () => DropEmpty(section, name)));
+    }
+
+    void DropEmpty(string section, string name) => Rework(() => _store.DropEmpty(section, name), () => Tell($"Пустая тема «{name}» убрана"));
+
+    /// Меняет темы в потоке файлов и собирает фигуру заново.
+    void Rework(Action act, Action done) => _jobs.Add(() => { act(); _watcher!.Touch(); _app.Dispatcher.BeginInvoke(done); });
     bool Empty(string? section) => section != "skills" && _input.Board.Sections.FirstOrDefault(s => s.Id == section) is { Topics.Count: 0, Error: null };
 
     /// Поднимает виджет с полем для мысли. В режиме просмотра – просто поднимает.
@@ -454,7 +470,7 @@ sealed class WidgetApp
         else Tell("Отменено, всё как было");
     }, why => Tell($"Отменить не вышло: {why}"));
 
-    void SetTopic(Entry e, string topic, Action done) => _jobs.Add(() => { _store.SetTopic(e, topic); _watcher!.Touch(); _app.Dispatcher.BeginInvoke(done); });
+    void SetTopic(Entry e, string topic, Action done) => Rework(() => _store.SetTopic(e, topic), done);
 
     void SaveEdit(Entry e, IReadOnlyList<string> fields, string topic)
     {
@@ -756,6 +772,7 @@ sealed class WidgetApp
         {
             Native.GetCursorPos(out var spot);
             menu.Items.Insert(0, Item($"Значок темы «{pointed.Replace("_", "__")}»…", () => ChangeIcon(topic, spot.X, spot.Y))); menu.Items.Insert(1, new Separator());
+            if (topic.Items.Count == 0) menu.Items.Insert(1, Item("Убрать пустую тему", () => DropEmpty(hit.Section!, pointed)));
         }
         menu.IsOpen = true;
     }
@@ -784,6 +801,7 @@ sealed class WidgetApp
                     if (_list.IsVisible) _list.Fill(board);
                     if (_openAt?.Split('|') is not { } at) return;
                     _openAt = null;
+                    if (at.Length > 1 && at[1] == "+") { Go(new(at[0])); After(1, () => Capture((at[0], null))); return; }   // как нажатие на «Новая тема»
                     var topic = fresh.Board.Sections.First(s => s.Id == at[0]).Topics.FirstOrDefault(t => at.Length > 1 && t.Name == at[1]);
                     Go(new(at[0], topic?.Name, at.Length > 2 ? topic?.Items[int.Parse(at[2])].Id : null));
                 });

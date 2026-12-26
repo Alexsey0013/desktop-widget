@@ -30,9 +30,9 @@ public sealed record Board(IReadOnlyList<Section> Sections)
 
     public static Board Build(IEnumerable<SectionData> data, TopicStore store, DateOnly today) => new([.. Names.Select(n =>
     {
-        var s = data.FirstOrDefault(d => d.Id == n.Id);
-        if (s is null) return new Section(n.Id, n.Name, [], null);
-        var groups = s.Entries.GroupBy(store.TopicOf).ToList();
+        var s = data.FirstOrDefault(d => d.Id == n.Id) ?? new(n.Id, [], null);
+        var groups = s.Entries.GroupBy(store.TopicOf).Select(g => (Key: g.Key, Entries: g.ToList())).ToList();
+        if (n.Id != "skills") groups.AddRange(store.Empty(n.Id, [.. groups.Select(g => g.Key)]).Select(t => (t, new List<Entry>())));
         var names = groups.Select(g => g.Key).Where(t => t != Entry.NoTopic).OrderBy(t => Known.TryGetValue(t, out var k) ? k.Order : 50).ToList();
         // Скиллы раскладывает не человек, у них порядок всегда один.
         var places = n.Id == "skills" ? [.. names.Select((t, i) => new TopicStore.Place(t, Known.TryGetValue(t, out var k) ? k.Color : i % 6))]
@@ -46,7 +46,7 @@ public sealed record Board(IReadOnlyList<Section> Sections)
             {
                 var look = Known.TryGetValue(g.Group.Key, out var k) ? (store.IconOf(g.Group.Key) ?? k.Icon, k.Color)
                     : g.Group.Key == Entry.NoTopic ? (n.Id == "inbox" ? "inbox" : "none", 2) : (Own(g.Group.Key), places[g.Index].Color);
-                return new Topic(g.Group.Key, look.Item1, look.Item2, [.. g.Group.Select(e =>
+                return new Topic(g.Group.Key, look.Item1, look.Item2, [.. g.Group.Entries.Select(e =>
                 {
                     var day = e.Date ?? store.FirstSeen(e) ?? today;
                     return new Item(e.Id, e.Title, (float)(e.Skill is null ? Freshness.Glow(day, today) : Freshness.Skill), e.Skill is null && day >= today);
